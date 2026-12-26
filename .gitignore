@@ -1,0 +1,4 @@
+node_modules/
+auth/
+.hf_token
+.env
