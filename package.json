@@ -1,0 +1,10 @@
+{
+  "name": "wa-assistant",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "baileys": "6.7.16",
+    "pino": "^9.5.0"
+  }
+}
