@@ -21,6 +21,8 @@ const HF_TOKEN = process.env.HF_TOKEN || '';
 const BACKUP_REPO = process.env.BACKUP_REPO || '';
 const MODEL_URL = process.env.MODEL_URL || 'https://text.pollinations.ai/openai';
 const MODEL = process.env.MODEL || 'openai';
+const GEMINI_KEY = process.env.GEMINI_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const BOT_NAME = process.env.BOT_NAME || "ونيس";
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
@@ -104,7 +106,38 @@ async function restoreAuth() {
 }
 
 // ---------- model ----------
-async function askModel(history) {
+async function askGemini(history) {
+  const contents = history.map((h) => ({
+    role: h.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: h.content }],
+  }));
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 40000);
+  try {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM }] },
+          contents,
+          generationConfig: { temperature: 0.75, maxOutputTokens: 900 },
+        }),
+      }
+    );
+    const j = await r.json();
+    if (!r.ok) throw new Error(`gemini ${r.status} ${j?.error?.message || ''}`.slice(0, 160));
+    const out = (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+    if (!out) throw new Error('gemini empty reply');
+    return out;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function askPollinations(history) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 45000);
   try {
@@ -127,6 +160,23 @@ async function askModel(history) {
   } finally {
     clearTimeout(t);
   }
+}
+
+async function askModel(history) {
+  const errors = [];
+  if (GEMINI_KEY) {
+    try {
+      return await askGemini(history);
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+  try {
+    return await askPollinations(history);
+  } catch (e) {
+    errors.push(e.message);
+  }
+  throw new Error(errors.join(' / '));
 }
 
 // ---------- whatsapp ----------
