@@ -340,6 +340,21 @@ const server = http.createServer(async (req, res) => {
       const r = await issuePairCode();
       return send(r.ok ? 200 : 409, r);
     }
+    if (url.pathname === '/simulate') {
+      if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
+      if (!sock?.user) return send(409, { error: 'not_paired' });
+      const own = jidNormalizedUser(sock.user.id);
+      const text = url.searchParams.get('text') || 'اختبار: عرّفني بنفسك في سطر واحد.';
+      const before = msgCount;
+      const t = Date.now();
+      await handleMessage({
+        key: { remoteJid: own, fromMe: true, id: 'sim-' + Date.now() },
+        message: { conversation: text },
+        messageTimestamp: Math.floor(Date.now() / 1000),
+      });
+      while (Date.now() - t < 40000 && msgCount === before) await sleep(500);
+      return send(200, { simulated: true, replied: msgCount > before, reply: lastReply?.text || null, waited_ms: Date.now() - t });
+    }
     if (url.pathname === '/test') {
       if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
       if (!sock?.user) return send(409, { error: 'not_paired' });
