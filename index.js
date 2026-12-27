@@ -224,6 +224,10 @@ async function start() {
     version,
     browser: Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: false,
+    qrTimeout: 300000,
+    connectTimeoutMs: 60000,
+    defaultQueryTimeoutMs: 60000,
+    keepAliveIntervalMs: 25000,
     syncFullHistory: false,
     generateHighQualityLinkPreview: false,
     getMessage: async () => ({ conversation: '' }),
@@ -307,7 +311,8 @@ async function issuePairCode() {
 function status() {
   return {
     service: 'personal-assistant',
-    connected: !!sock?.user,
+    paired: !!(sock?.user && registered),
+    connected: !!(wsOpen && registered),
     registered,
     ws_open: wsOpen,
     me: meId ? `${String(meId).split('@')[0].split(':')[0].slice(0, 4)}***` : null,
