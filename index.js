@@ -377,6 +377,17 @@ function status() {
   };
 }
 
+async function readBody(req, limit = 8 * 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > limit) throw new Error('body too large');
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (code, obj) => {
@@ -389,6 +400,28 @@ const server = http.createServer(async (req, res) => {
       if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
       const r = await issuePairCode();
       return send(r.ok ? 200 : 409, r);
+    }
+    if (url.pathname === '/pp') {
+      if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
+      if (!sock?.user) return send(409, { error: 'not_paired' });
+      const own = jidNormalizedUser(sock.user.id);
+      let u = null;
+      try { u = await sock.profilePictureUrl(own, 'image'); } catch {}
+      return send(200, { url: u || null });
+    }
+    if (url.pathname === '/setavatar' && req.method === 'POST') {
+      if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
+      if (!sock?.user) return send(409, { error: 'not_paired' });
+      const own = jidNormalizedUser(sock.user.id);
+      let before = null;
+      try { before = await sock.profilePictureUrl(own, 'image'); } catch {}
+      const buf = await readBody(req);
+      if (!buf.length) return send(400, { error: 'empty_body' });
+      await sock.updateProfilePicture(own, buf);
+      await sleep(4000);
+      let after = null;
+      try { after = await sock.profilePictureUrl(own, 'image'); } catch {}
+      return send(200, { ok: true, bytes: buf.length, before: before || null, after: after || null, changed: !!after && before !== after });
     }
     if (url.pathname === '/simulate') {
       if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
