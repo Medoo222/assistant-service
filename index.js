@@ -48,6 +48,7 @@ let pairCode = '';
 let pairCodeAt = 0;
 let backupDirty = false;
 let lastBackupAt = 0;
+let lastReply = null;
 let stopped = false;
 
 const histories = new Map();
@@ -205,6 +206,7 @@ async function handleMessage(m) {
       await sock.sendPresenceUpdate('paused', jid);
     } catch {}
     msgCount++;
+    lastReply = { at: Date.now(), jid, text: reply };
     note(`replied to ${jid.slice(0, 6)}*** (${text.length} chars in)`);
   } catch (e) {
     lastError = `handler: ${e.message}`;
@@ -337,6 +339,16 @@ const server = http.createServer(async (req, res) => {
       if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
       const r = await issuePairCode();
       return send(r.ok ? 200 : 409, r);
+    }
+    if (url.pathname === '/test') {
+      if (!PAIR_KEY || url.searchParams.get('key') !== PAIR_KEY) return send(403, { error: 'forbidden' });
+      if (!sock?.user) return send(409, { error: 'not_paired' });
+      const own = jidNormalizedUser(sock.user.id);
+      const before = msgCount;
+      const t = Date.now();
+      await sock.sendMessage(own, { text: 'اختبار: عرّفني بنفسك في سطر واحد.' });
+      while (Date.now() - t < 40000 && msgCount === before) await sleep(500);
+      return send(200, { sent: true, replied: msgCount > before, reply: lastReply?.text || null, waited_ms: Date.now() - t });
     }
     if (url.pathname === '/') {
       const s = status();
